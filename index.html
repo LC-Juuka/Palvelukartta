@@ -2,122 +2,192 @@
 <html lang="fi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Lions Club - Palvelukartta</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juuan Palvelukartta - Lions Club Juuka</title>
+    
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
     <style>
-        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; }
-        #map { height: 100vh; width: 100vw; z-index: 1; }
+        /* PERUSASETUKSET */
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        /* SIVUPALKKI (Tietokoneella) */
         #sidebar {
-            position: absolute; top: 10px; left: 10px; z-index: 1000;
-            background: rgba(255, 255, 255, 0.95); padding: 15px; border-radius: 12px;
-            max-height: 85vh; width: 240px; overflow-y: auto;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.3); border: 2px solid #003366;
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 280px;
+            background-color: #ffffff;
+            border-right: 2px solid #003366;
+            overflow-y: auto;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
         }
-        h2 { color: #003366; font-size: 18px; margin-top: 0; border-bottom: 2px solid #f1c40f; padding-bottom: 5px; }
-        .kategoria-otsikko {
-            font-weight: bold; cursor: pointer; padding: 10px 8px; background: #f8f9fa;
-            border-radius: 5px; margin-top: 8px; display: flex; justify-content: space-between;
-            border: 1px solid #ddd;
+
+        .sidebar-content {
+            padding: 15px;
         }
-        .yritys-lista { padding-left: 5px; margin-bottom: 10px; }
-        .yritys-linkki {
-            display: block; padding: 8px; font-size: 14px; text-decoration: none; color: #333;
+
+        /* KARTTA-ALUE */
+        #map {
+            position: absolute;
+            left: 280px;
+            right: 0;
+            top: 0;
+            bottom: 0;
+        }
+
+        /* OTSALINJA JA LOGO-VÄRIT */
+        h2 {
+            color: #003366; /* Lions-sininen */
+            margin-top: 0;
+            font-size: 1.3rem;
+            border-bottom: 2px solid #FFCC00; /* Lions-keltainen */
+            padding-bottom: 5px;
+        }
+
+        #search-box {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        /* YRITYSLISTA */
+        #company-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .company-item {
+            padding: 12px 15px;
             border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 0.9rem;
         }
-        .popup-btn {
-            display: block; text-align: center; padding: 10px; margin-top: 8px;
-            border-radius: 6px; text-decoration: none; font-weight: bold; color: white;
+
+        .company-item:hover {
+            background-color: #f0f4f8;
+            color: #003366;
         }
-        .btn-call { background: #003366; }
-        .btn-nav { background: #28a745; }
+
+        /* MOBIILIOPTIMOINTI (Puhelimet) */
+        @media (max-width: 600px) {
+            #sidebar {
+                width: 20%; /* Toivomasi 1/5 osa leveydestä */
+                min-width: 90px;
+                border-right: 1px solid #003366;
+            }
+
+            #map {
+                left: 20%;
+                min-left: 90px;
+            }
+
+            .sidebar-content {
+                padding: 8px;
+            }
+
+            h2 {
+                font-size: 0.8rem;
+            }
+
+            #search-box {
+                padding: 5px;
+                font-size: 0.7rem;
+            }
+
+            .company-item {
+                padding: 8px 5px;
+                font-size: 0.7rem;
+                line-height: 1.2;
+            }
+        }
     </style>
 </head>
 <body>
 
-<div id="sidebar">
-    <h2>🦁 Palvelukartta</h2>
-    <div id="valikko-sisalto">Ladataan kohteita...</div>
-</div>
+    <div id="sidebar">
+        <div class="sidebar-content">
+            <h2>Juuka-kartta</h2>
+            <input type="text" id="search-box" placeholder="Etsi yritystä..." onkeyup="filterCompanies()">
+            <div id="company-list">
+                </div>
+        </div>
+    </div>
 
-<div id="map"></div>
+    <div id="map"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script>
+        // Alustetaan kartta Juuan keskustaan
+        var map = L.map('map').setView([63.24, 29.25], 13);
 
-<script>
-    // 1. Kartan alustus (keskitä esim. Juukaan)
-    const map = L.map('map', { zoomControl: false }).setView([63.24, 29.25], 13);
-    L.control.zoom({ position: 'topright' }).addTo(map);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
 
-    // 2. CSV-luku
-    Papa.parse("yritykset.csv", {
-        download: true,
-        header: true,
-        skipEmptyLines: true,
-        complete: function(results) {
-            muodostaKarttaJaValikko(results.data);
-        }
-    });
+        var allCompanies = [];
 
-    function muodostaKarttaJaValikko(yritykset) {
-        const valikko = document.getElementById('valikko-sisalto');
-        valikko.innerHTML = "";
-        const ryhmitellyt = {};
-
-        yritykset.forEach(y => {
-            const lat = parseFloat(y.LAT);
-            const lon = parseFloat(y.LON);
-
-            if (!isNaN(lat) && !isNaN(lon)) {
-                // Lisätään pallura kartalle heti
-                const marker = L.marker([lat, lon]).addTo(map);
-                marker.bindPopup(`
-                    <div style="text-align:center;">
-                        <strong>${y.NIMI}</strong><br>${y.OSOITE}<br>
-                        <a href="tel:${y.PUHELIN}" class="popup-btn btn-call">📞 Soita</a>
-                        <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" 
-                           target="_blank" class="popup-btn btn-nav">🚗 Navigoi</a>
-                    </div>
-                `);
-
-                const kat = y.KATEGORIA || "Muut";
-                if (!ryhmitellyt[kat]) ryhmitellyt[kat] = [];
-                ryhmitellyt[kat].push({ nimi: y.NIMI, lat, lon, marker: marker });
+        // Ladataan yritykset yritykset.csv -tiedostosta
+        Papa.parse("yritykset.csv", {
+            download: true,
+            header: true,
+            complete: function(results) {
+                allCompanies = results.data;
+                displayCompanies(allCompanies);
             }
         });
 
-        // Rakennetaan valikko
-        for (const kategoria in ryhmitellyt) {
-            const katDiv = document.createElement('div');
-            katDiv.innerHTML = `<div class="kategoria-otsikko" onclick="this.nextSibling.style.display = this.nextSibling.style.display === 'none' ? 'block' : 'none'">
-                📂 ${kategoria} <span>▼</span>
-            </div>`;
+        function displayCompanies(companies) {
+            var listDiv = document.getElementById('company-list');
+            listDiv.innerHTML = '';
             
-            const lista = document.createElement('div');
-            lista.className = 'yritys-lista';
-            lista.style.display = "none";
+            companies.forEach(function(company) {
+                if (company.Nimi && company.Lat && company.Lon) {
+                    // Lisätään merkki kartalle
+                    var marker = L.marker([company.Lat, company.Lon]).addTo(map);
+                    marker.bindPopup("<b>" + company.Nimi + "</b><br>" + (company.Kuvaus || ""));
 
-            ryhmitellyt[kategoria].forEach(y => {
-                const linkki = document.createElement('a');
-                linkki.href = "#";
-                linkki.className = "yritys-linkki";
-                linkki.innerText = y.nimi;
-                linkki.onclick = (e) => {
-                    e.preventDefault();
-                    map.flyTo([y.lat, y.lon], 16);
-                    y.marker.openPopup();
-                };
-                lista.appendChild(linkki);
+                    // Lisätään listalle
+                    var item = document.createElement('div');
+                    item.className = 'company-item';
+                    item.innerHTML = company.Nimi;
+                    item.onclick = function() {
+                        map.setView([company.Lat, company.Lon], 16);
+                        marker.openPopup();
+                    };
+                    listDiv.appendChild(item);
+                }
             });
-
-            katDiv.appendChild(lista);
-            valikko.appendChild(katDiv);
         }
-    }
-</script>
 
+        function filterCompanies() {
+            var input = document.getElementById('search-box').value.toLowerCase();
+            var filtered = allCompanies.filter(function(c) {
+                return c.Nimi && c.Nimi.toLowerCase().includes(input);
+            });
+            
+            // Tyhjennetään kartta ja lista ja piirretään suodatetut
+            map.eachLayer(function(layer) {
+                if (layer instanceof L.Marker) map.removeLayer(layer);
+            });
+            displayCompanies(filtered);
+        }
+    </script>
 </body>
 </html>
