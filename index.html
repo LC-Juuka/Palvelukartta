@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lions Club - Palvelukartta</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; }
+        #map { height: 100vh; width: 100vw; z-index: 1; }
+        #sidebar {
+            position: absolute; top: 10px; left: 10px; z-index: 1000;
+            background: rgba(255, 255, 255, 0.95); padding: 15px; border-radius: 12px;
+            max-height: 85vh; width: 240px; overflow-y: auto;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3); border: 2px solid #003366;
+        }
+        h2 { color: #003366; font-size: 18px; margin-top: 0; border-bottom: 2px solid #f1c40f; padding-bottom: 5px; }
+        .kategoria-otsikko {
+            font-weight: bold; cursor: pointer; padding: 10px 8px; background: #f8f9fa;
+            border-radius: 5px; margin-top: 8px; display: flex; justify-content: space-between;
+            border: 1px solid #ddd;
+        }
+        .yritys-lista { padding-left: 5px; margin-bottom: 10px; }
+        .yritys-linkki {
+            display: block; padding: 8px; font-size: 14px; text-decoration: none; color: #333;
+            border-bottom: 1px solid #eee;
+        }
+        .popup-btn {
+            display: block; text-align: center; padding: 10px; margin-top: 8px;
+            border-radius: 6px; text-decoration: none; font-weight: bold; color: white;
+        }
+        .btn-call { background: #003366; }
+        .btn-nav { background: #28a745; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h2>🦁 Palvelukartta</h2>
+    <div id="valikko-sisalto">Ladataan kohteita...</div>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+
+<script>
+    // 1. Kartan alustus (keskitä esim. Juukaan)
+    const map = L.map('map', { zoomControl: false }).setView([63.24, 29.25], 13);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    // 2. CSV-luku
+    Papa.parse("yritykset.csv", {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+            muodostaKarttaJaValikko(results.data);
+        }
+    });
+
+    function muodostaKarttaJaValikko(yritykset) {
+        const valikko = document.getElementById('valikko-sisalto');
+        valikko.innerHTML = "";
+        const ryhmitellyt = {};
+
+        yritykset.forEach(y => {
+            const lat = parseFloat(y.LAT);
+            const lon = parseFloat(y.LON);
+
+            if (!isNaN(lat) && !isNaN(lon)) {
+                // Lisätään pallura kartalle heti
+                const marker = L.marker([lat, lon]).addTo(map);
+                marker.bindPopup(`
+                    <div style="text-align:center;">
+                        <strong>${y.NIMI}</strong><br>${y.OSOITE}<br>
+                        <a href="tel:${y.PUHELIN}" class="popup-btn btn-call">📞 Soita</a>
+                        <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" 
+                           target="_blank" class="popup-btn btn-nav">🚗 Navigoi</a>
+                    </div>
+                `);
+
+                const kat = y.KATEGORIA || "Muut";
+                if (!ryhmitellyt[kat]) ryhmitellyt[kat] = [];
+                ryhmitellyt[kat].push({ nimi: y.NIMI, lat, lon, marker: marker });
+            }
+        });
+
+        // Rakennetaan valikko
+        for (const kategoria in ryhmitellyt) {
+            const katDiv = document.createElement('div');
+            katDiv.innerHTML = `<div class="kategoria-otsikko" onclick="this.nextSibling.style.display = this.nextSibling.style.display === 'none' ? 'block' : 'none'">
+                📂 ${kategoria} <span>▼</span>
+            </div>`;
+            
+            const lista = document.createElement('div');
+            lista.className = 'yritys-lista';
+            lista.style.display = "none";
+
+            ryhmitellyt[kategoria].forEach(y => {
+                const linkki = document.createElement('a');
+                linkki.href = "#";
+                linkki.className = "yritys-linkki";
+                linkki.innerText = y.nimi;
+                linkki.onclick = (e) => {
+                    e.preventDefault();
+                    map.flyTo([y.lat, y.lon], 16);
+                    y.marker.openPopup();
+                };
+                lista.appendChild(linkki);
+            });
+
+            katDiv.appendChild(lista);
+            valikko.appendChild(katDiv);
+        }
+    }
+</script>
+
+</body>
+</html>
