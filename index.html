@@ -7,116 +7,25 @@
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 
     <style>
-        /* PERUSASETUKSET */
-        body, html {
-            margin: 0;
-            padding: 0;
-            height: 100%;
-            font-family: 'Segoe UI', Arial, sans-serif;
-            overflow: hidden;
-        }
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; }
+        #sidebar { position: absolute; left: 0; top: 0; bottom: 0; width: 280px; background: white; border-right: 2px solid #003366; overflow-y: auto; z-index: 1000; display: flex; flex-direction: column; }
+        .sidebar-content { padding: 15px; }
+        #map { position: absolute; left: 280px; right: 0; top: 0; bottom: 0; }
+        h2 { color: #003366; margin-top: 0; font-size: 1.3rem; border-bottom: 2px solid #FFCC00; padding-bottom: 5px; }
+        #search-box { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .company-item { padding: 12px 15px; border-bottom: 1px solid #eee; cursor: pointer; transition: background 0.2s; font-size: 0.9rem; }
+        .company-item:hover { background-color: #f0f4f8; color: #003366; }
 
-        /* SIVUPALKKI (Tietokoneella) */
-        #sidebar {
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            width: 280px;
-            background-color: #ffffff;
-            border-right: 2px solid #003366;
-            overflow-y: auto;
-            z-index: 1000;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .sidebar-content {
-            padding: 15px;
-        }
-
-        /* KARTTA-ALUE */
-        #map {
-            position: absolute;
-            left: 280px;
-            right: 0;
-            top: 0;
-            bottom: 0;
-        }
-
-        /* OTSALINJA JA LOGO-VÄRIT */
-        h2 {
-            color: #003366; /* Lions-sininen */
-            margin-top: 0;
-            font-size: 1.3rem;
-            border-bottom: 2px solid #FFCC00; /* Lions-keltainen */
-            padding-bottom: 5px;
-        }
-
-        #search-box {
-            width: 100%;
-            padding: 10px;
-            margin: 10px 0;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            box-sizing: border-box;
-        }
-
-        /* YRITYSLISTA */
-        #company-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .company-item {
-            padding: 12px 15px;
-            border-bottom: 1px solid #eee;
-            cursor: pointer;
-            transition: background 0.2s;
-            font-size: 0.9rem;
-        }
-
-        .company-item:hover {
-            background-color: #f0f4f8;
-            color: #003366;
-        }
-
-        /* MOBIILIOPTIMOINTI (Puhelimet) */
         @media (max-width: 600px) {
-            #sidebar {
-                width: 20%; /* Toivomasi 1/5 osa leveydestä */
-                min-width: 90px;
-                border-right: 1px solid #003366;
-            }
-
-            #map {
-                left: 20%;
-                min-left: 90px;
-            }
-
-            .sidebar-content {
-                padding: 8px;
-            }
-
-            h2 {
-                font-size: 0.8rem;
-            }
-
-            #search-box {
-                padding: 5px;
-                font-size: 0.7rem;
-            }
-
-            .company-item {
-                padding: 8px 5px;
-                font-size: 0.7rem;
-                line-height: 1.2;
-            }
+            #sidebar { width: 25%; min-width: 100px; }
+            #map { left: 25%; }
+            .sidebar-content { padding: 8px; }
+            h2 { font-size: 0.8rem; }
+            #search-box { padding: 5px; font-size: 0.7rem; }
+            .company-item { padding: 8px 5px; font-size: 0.7rem; line-height: 1.2; }
         }
     </style>
 </head>
@@ -125,30 +34,27 @@
     <div id="sidebar">
         <div class="sidebar-content">
             <h2>Juuka-kartta</h2>
-            <input type="text" id="search-box" placeholder="Etsi yritystä..." onkeyup="filterCompanies()">
-            <div id="company-list">
-                </div>
+            <input type="text" id="search-box" placeholder="Etsi..." onkeyup="filterCompanies()">
+            <div id="company-list"></div>
         </div>
     </div>
 
     <div id="map"></div>
 
     <script>
-        // Alustetaan kartta Juuan keskustaan
         var map = L.map('map').setView([63.24, 29.25], 13);
-
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap'
-        }).addTo(map);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
 
         var allCompanies = [];
+        var markers = [];
 
-        // Ladataan yritykset yritykset.csv -tiedostosta
         Papa.parse("yritykset.csv", {
             download: true,
             header: true,
+            skipEmptyLines: true,
             complete: function(results) {
-                allCompanies = results.data;
+                // Suodatetaan pois "sep=," rivi ja muut epäkelvot rivit
+                allCompanies = results.data.filter(row => row.yritys || row.Nimi);
                 displayCompanies(allCompanies);
             }
         });
@@ -157,18 +63,26 @@
             var listDiv = document.getElementById('company-list');
             listDiv.innerHTML = '';
             
-            companies.forEach(function(company) {
-                if (company.Nimi && company.Lat && company.Lon) {
-                    // Lisätään merkki kartalle
-                    var marker = L.marker([company.Lat, company.Lon]).addTo(map);
-                    marker.bindPopup("<b>" + company.Nimi + "</b><br>" + (company.Kuvaus || ""));
+            // Poistetaan vanhat merkit kartalta
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
 
-                    // Lisätään listalle
+            companies.forEach(function(c) {
+                // Haetaan tiedot joustavasti eri nimisistä sarakkeista
+                var nimi = c.yritys || c.Nimi || c.nimi;
+                var lat = parseFloat(c.lat || c.Lat);
+                var lon = parseFloat(c.lon || c.Lon);
+
+                if (nimi && !isNaN(lat) && !isNaN(lon)) {
+                    var marker = L.marker([lat, lon]).addTo(map);
+                    marker.bindPopup("<b>" + nimi + "</b>");
+                    markers.push(marker);
+
                     var item = document.createElement('div');
                     item.className = 'company-item';
-                    item.innerHTML = company.Nimi;
+                    item.innerHTML = nimi;
                     item.onclick = function() {
-                        map.setView([company.Lat, company.Lon], 16);
+                        map.setView([lat, lon], 16);
                         marker.openPopup();
                     };
                     listDiv.appendChild(item);
@@ -179,12 +93,8 @@
         function filterCompanies() {
             var input = document.getElementById('search-box').value.toLowerCase();
             var filtered = allCompanies.filter(function(c) {
-                return c.Nimi && c.Nimi.toLowerCase().includes(input);
-            });
-            
-            // Tyhjennetään kartta ja lista ja piirretään suodatetut
-            map.eachLayer(function(layer) {
-                if (layer instanceof L.Marker) map.removeLayer(layer);
+                var nimi = (c.yritys || c.Nimi || "").toLowerCase();
+                return nimi.includes(input);
             });
             displayCompanies(filtered);
         }
